@@ -47,6 +47,13 @@ body.done main{margin-top:0;padding-top:64px}
 .mc .x{position:absolute;top:8px;right:10px;border:0;background:none;color:var(--text);font-size:1.6rem;cursor:pointer}
 .fb{display:flex;align-items:center;gap:14px;margin-top:18px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none;box-shadow:var(--shadow)}
 .fb svg{width:44px;height:44px;flex:none}.fb span{font-weight:700;font-size:1.05rem}
+.spin{width:46px;height:46px;margin:8px auto 14px;border:5px solid rgba(128,128,128,.25);border-top-color:#e9b949;border-radius:50%;animation:spin .8s linear infinite}
+.ld{font-size:20px;font-weight:700;animation:pulse 1.2s ease-in-out infinite}
+.ld span{display:inline-block;animation:dot 1.2s infinite}
+.ld span:nth-child(2){animation-delay:.15s}.ld span:nth-child(3){animation-delay:.3s}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.55}}
+@keyframes dot{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
 </style>
 </head>
 <body>
@@ -61,7 +68,7 @@ body.done main{margin-top:0;padding-top:64px}
 <main>
   <div id="topNote" class="note" style="display:none"></div>
 
-  <div id="closed" class="card" style="display:none;text-align:center">Loading...</div>
+  <div id="closed" class="card" style="text-align:center"><div class="spin"></div><div class="ld">Loading<span>.</span><span>.</span><span>.</span></div></div>
   <form id="f" class="card" style="display:none" novalidate>
     <div id="fields"></div>
 
@@ -138,8 +145,8 @@ function drawFields(){
     return `<label>${esc(x.label)}${req?' *':''}</label>${input}`;
   }).join('');
 }
-function loadForm(){
-  fetch(API_URL+'?form='+encodeURIComponent(FORM)).then(r=>r.json()).then(d=>{
+const CACHE='formCache_'+FORM;
+function applyForm(d){
     CONFIG=d.config;
     if(store.get()||document.body.classList.contains('done')) return;
     if(!d.form) return closedView('সঠিক ফর্ম লিংক ব্যবহার করুন।');
@@ -147,10 +154,22 @@ function loadForm(){
     $('header h1').textContent=d.form.name;
     if(d.state==='before') return closedView('ফর্মটি এখনো চালু হয়নি। চালু হবে: '+esc(new Date(d.form.start).toLocaleString('en-GB')));
     if(d.state!=='open') return closedView(cleanHtml(d.form.closedMessage||'রেজিস্ট্রেশনের সময় শেষ।'));
-    FIELDS=d.form.fields;drawFields();
+    if(JSON.stringify(FIELDS)!==JSON.stringify(d.form.fields)){FIELDS=d.form.fields;drawFields()}
     $('#closed').style.display='none';$('#f').style.display='block';
     if(d.form.note){const n=$('#topNote');n.innerHTML=cleanHtml(d.form.note);n.style.display='block'}
-  }).catch(()=>{closedView('সংযোগ সমস্যা। আবার চেষ্টা করা হচ্ছে...');setTimeout(loadForm,4000)});
+}
+function loadForm(){
+  fetch(API_URL+'?form='+encodeURIComponent(FORM)).then(r=>r.json()).then(d=>{
+    try{localStorage.setItem(CACHE,JSON.stringify(d))}catch(e){}
+    applyForm(d);
+  }).catch(()=>{if(!FIELDS.length)closedView('সংযোগ সমস্যা। আবার চেষ্টা করা হচ্ছে...');setTimeout(loadForm,4000)});
+}
+/* show the last copy at once while the fresh one loads */
+function showCached(){
+  try{
+    const d=JSON.parse(localStorage.getItem(CACHE)),now=Date.now();
+    if(d&&d.form&&d.form.published&&now>=d.form.start&&now<=d.form.end) applyForm(Object.assign(d,{state:'open'}));
+  }catch(e){}
 }
 
 /* ---- instant submit: success screen shows at once, saving continues in the background ---- */
@@ -197,6 +216,7 @@ async function flushPending(){
 addEventListener('online',flushPending);
 setInterval(()=>{if(store.get())flushPending()},15000);
 if(store.get()){showDone();flushPending();}
+showCached();
 loadForm();
 
 $('#f').addEventListener('submit',e=>{
