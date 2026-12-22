@@ -38,6 +38,7 @@ img.t{width:46px;height:46px;border-radius:50%;object-fit:cover;margin-right:10p
 .top{display:flex;align-items:center;gap:10px;margin-bottom:12px}.top img{width:38px;height:38px;border-radius:50%}.top b{flex:1}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14213d;color:#fff;padding:12px 18px;border-radius:12px;display:none;z-index:99;max-width:90%;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)}
 .st{color:var(--muted);font-size:.88rem;margin:2px 0 12px}
+#grpSel{padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;flex:1;min-width:0}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .ed{min-height:80px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);margin:4px 0 6px;outline:none;line-height:1.5}
 .ed:focus{outline:2px solid #2358d8}
@@ -70,20 +71,24 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 
   <!-- SUBMISSIONS -->
   <div id="p1" class="pane on card">
+    <div class="bar"><select id="fSel"></select><select id="rSel"></select></div>
     <div class="bar">
       <b id="count"></b><span id="newPill" class="pill" style="display:none"></span>
     </div>
     <div class="bar">
       <button id="dlAll">Download all (PDF)</button>
       <button id="seenAll" class="grey sm">Mark all as seen</button>
+      <button id="dlDel" class="del">ডিলেট (আগে PDF ডাউনলোড)</button>
     </div>
+
+    <label>HSC group-wise list (PDF)</label>
+    <div class="bar"><select id="grpSel"></select><button id="dlGrp">Download</button></div>
     <input id="q" placeholder="Search name / mobile / institution">
     <div id="rows"></div>
   </div>
 
   <!-- MESSAGES -->
   <div id="p2" class="pane card">
-    <label>Note at the top of the form (optional)</label><div id="topNoteEd" class="ed" contenteditable="true"></div>
     <label>Title after submit</label><input id="successTitle">
     <label>Message after submit</label><div id="successMessageEd" class="ed" contenteditable="true"></div>
     <div class="st">Select text, then use the buttons above the box (bold, italic, underline, size, text color, highlight). Pick colors that are readable on both white and black backgrounds.</div>
@@ -105,6 +110,10 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   <!-- PROFILE -->
   <div id="p4" class="pane card">
     <h3 style="margin-top:0">Admin profile</h3>
+    <label>ফর্ম অপশন</label>
+    <div id="forms"></div>
+    <button id="addForm">+ নতুন অপশন</button>
+    <hr>
 
     <label>App</label>
     <div class="bar"><button id="installBtn">Install App</button></div>
@@ -131,7 +140,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 <div id="toast"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbxNUhjVqXwI1qALRQlQpIGRXJW3bw_9aC_EHHLHUO4lXMUnuT0MNEx3MoAH2ajOvE57/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzRqswnnkiTWvwDMPnc9lmiwrwZnV-r9rInqQt0_YuRRaeydEEvDvpqF4OonM_zpvuv/exec";
 const $=s=>document.querySelector(s);
 let PW=sessionStorage.getItem('pw')||'', ROWS=[], SHOW=[], editId=null, CUR=[], pollTimer=null;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -196,7 +205,7 @@ function mkToolbar(id){
 }
 const setEd=(id,v)=>{$('#'+id).innerHTML=cleanHtml(v||'')};
 const getEd=id=>{const ed=$('#'+id);return ed.textContent.trim()?cleanHtml(ed.innerHTML):''};
-mkToolbar('topNoteEd');mkToolbar('successMessageEd');
+mkToolbar('successMessageEd');
 
 let tt;function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);if(ms)tt=setTimeout(()=>t.style.display='none',ms)}
 
@@ -210,11 +219,11 @@ async function load(){
   const j=await api('list');
   if(!j.ok){PW='';sessionStorage.removeItem('pw');$('#panel').style.display='none';$('#login').style.display='block';$('#lerr').textContent=j.error||'Error';return}
   $('#login').style.display='none';$('#panel').style.display='block';
-  ROWS=j.rows;
+  ROWS=j.rows;FORMS=j.forms;drawForms();
   for(const k of ['successTitle','fbName','fbLink','ntfyTopic']) $('#'+k).value=j.config[k]||'';
-  setEd('topNoteEd',j.config.topNote);setEd('successMessageEd',j.config.successMessage);
+  setEd('successMessageEd',j.config.successMessage);
   SHOW=j.showcase;
-  $('#sList').innerHTML=SHOW.map((s,i)=>`<div class="row"><div class="flex">${s.photo?`<img class="t" src="${esc(s.photo)}">`:''}<div><b>${esc(s.name)}</b><small>${esc(s.qualification)}</small></div></div><div style="display:flex;gap:6px"><button class="sm" onclick="editS(${i})">Edit</button><button class="del" onclick="delS('${esc(s.id)}')">Delete</button></div></div>`).join('')||'<small>None yet</small>';
+  $('#sList').innerHTML=SHOW.map((s,i)=>`<div class="row"><div class="flex">${s.photo?`<img class="t" src="${esc(s.photo)}">`:''}<div><b>${esc(s.name)}</b><small>${esc(s.qualification)}</small></div></div><div style="display:flex;gap:6px"><button class="sm" onclick="editS(${i})">Edit</button><button class="del" onclick="delS(SHOW[${i}].id)">Delete</button></div></div>`).join('')||'<small>None yet</small>';
   handleIds(ROWS.map(r=>r.id));
   startPolling();
 }
@@ -259,13 +268,65 @@ function startPolling(){
 $('#seenAll').onclick=()=>{seen=new Set(CUR);persist();drawRows();updateBadge()};
 
 function drawRows(){
+  fillGroupSelect();
   const q=$('#q').value.toLowerCase();
-  const list=[...ROWS].reverse().filter(r=>!q||(r.name+r.mobile+r.sscInst+r.hscInst).toLowerCase().includes(q));
-  $('#count').textContent=`Total: ${ROWS.length}`+(q?` (showing ${list.length})`:'');
-  $('#rows').innerHTML=list.map(r=>`<div class="row"><div><b>${esc(r.name)}</b>${seen.has(r.id)?'':'<span class="tag">NEW</span>'} - ${esc(r.mobile)}<small>Father: ${esc(r.father)} | Mother: ${esc(r.mother)}</small><small>SSC: ${esc(r.sscInst)} (${esc(r.sscGroup)}, GPA ${esc(r.sscGpa)})</small><small>HSC: ${esc(r.hscInst)} (${esc(r.hscGroup)})</small><small>${esc(r.address)}</small><small>${esc(r.time)}</small></div><div class="acts"><button class="sm ok" onclick="dlOne('${esc(r.id)}')">PDF</button><button class="del" onclick="del('${esc(r.id)}','${esc(r.name)}')">Delete</button></div></div>`).join('')||'<small>No submissions</small>';
+  fillFilters();
+  const V=view();
+  const list=[...V].reverse().filter(r=>!q||(r.name+r.mobile+r.sscInst+r.hscInst).toLowerCase().includes(q));
+  $('#count').textContent=`Total: ${V.length}`+(q?` (showing ${list.length})`:'');
+  $('#rows').innerHTML=list.map(r=>`<div class="row"><div><b>${esc(r.name)}</b>${seen.has(r.id)?'':'<span class="tag">NEW</span>'} - ${esc(r.mobile)}<small>Father: ${esc(r.father)} | Mother: ${esc(r.mother)}</small><small>SSC: ${esc(r.sscInst)} (${esc(r.sscGroup)}, GPA ${esc(r.sscGpa)})</small><small>HSC: ${esc(r.hscInst)} (${esc(r.hscGroup)})</small><small>${esc(r.address)}</small><small>${esc(r.time)}</small></div><div class="acts"><button class="sm ok" data-pdf="${esc(r.id)}">PDF</button><button class="del" data-del="${esc(r.id)}">Delete</button></div></div>`).join('')||'<small>No submissions</small>';
 }
 async function del(id,name){ if(!confirm('Delete '+name+'?'))return; const j=await api('delete',{id}); if(j.ok){await refreshRows();drawRows();updateBadge()} else alert(j.error); }
 async function delS(id){ if(!confirm('Delete this student?'))return; const j=await api('deleteStudent',{id}); if(j.ok)load(); else alert(j.error); }
+
+$('#rows').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pdf)dlOne(b.dataset.pdf);
+  if(b.dataset.del){const r=ROWS.find(x=>x.id===b.dataset.del);if(r)del(r.id,r.name)}
+};
+
+/* ================= forms ================= */
+let FORMS=[];
+const formName=id=>(FORMS.find(f=>f.id===id)||{}).name||'All forms';
+const view=()=>ROWS.filter(r=>(!$('#fSel').value||r.formId===$('#fSel').value)&&(!$('#rSel').value||r.range===$('#rSel').value));
+const rangeText=k=>k.split('~').map(t=>new Date(+t).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})).join(' - ');
+function fillFilters(){
+  const f=$('#fSel'),r=$('#rSel'),cf=f.value,cr=r.value;
+  f.innerHTML='<option value="">সব ফর্ম</option>'+FORMS.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');f.value=cf;
+  const ks=[...new Set(ROWS.filter(x=>!f.value||x.formId===f.value).map(x=>x.range))];
+  r.innerHTML='<option value="">সব টাইম রেঞ্জ</option>'+ks.map(k=>`<option value="${esc(k)}">${esc(rangeText(k))}</option>`).join('');r.value=ks.includes(cr)?cr:'';
+}
+$('#fSel').onchange=$('#rSel').onchange=()=>drawRows();
+const local=t=>t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+const linkOf=id=>new URL('index.html?form='+encodeURIComponent(id),location.href).href;
+function drawForms(){
+  $('#forms').innerHTML=FORMS.map(f=>`<details class="card" data-id="${esc(f.id)}"><summary><b>${esc(f.name)}</b></summary>
+  <label>ফর্মের নাম</label><input class="n" value="${esc(f.name)}">
+  <label>ফর্মের উপরের নোট</label><textarea class="o">${esc(f.note)}</textarea>
+  <label>শুরু</label><input class="s" type="datetime-local" value="${local(f.start)}">
+  <label>শেষ (লাস্ট ডেট)</label><input class="e" type="datetime-local" value="${local(f.end)}">
+  <label>সময় শেষ হলে যে লেখা আসবে</label><textarea class="c">${esc(f.closedMessage)}</textarea>
+  <label><input class="p" type="checkbox" style="width:auto" ${f.published?'checked':''}> Publish</label>
+  <input readonly value="${esc(linkOf(f.id))}">
+  <div class="bar"><button data-a="save">Save</button><button data-a="copy" class="grey">লিংক কপি</button><button data-a="rm" class="del">অপশন মুছুন</button></div></details>`).join('');
+}
+$('#forms').onclick=async e=>{
+  const a=e.target.dataset.a;if(!a)return;
+  const d=e.target.closest('details'),id=d.dataset.id,v=c=>d.querySelector('.'+c).value;
+  if(a==='copy'){try{await navigator.clipboard.writeText(linkOf(id));toast('কপি হয়েছে')}catch(x){toast('লিংকটি চেপে ধরে কপি করুন')}return}
+  let j;
+  if(a==='rm'){if(!confirm('এই অপশন মুছবেন?'))return;j=await api('deleteForm',{id})}
+  else{
+    const start=Date.parse(v('s'))||0,end=Date.parse(v('e'))||0,published=d.querySelector('.p').checked;
+    if(published&&!(start&&end>start)){toast('শুরু ও শেষের সময় ঠিকভাবে দিন');return}
+    j=await api('saveForm',{form:{id,name:v('n').trim()||'Form',note:v('o'),closedMessage:v('c'),start,end,published}});
+  }
+  if(j.ok){FORMS=j.forms;drawForms();drawRows();toast('Saved')}else toast(j.error||'Error');
+};
+$('#addForm').onclick=async()=>{
+  const j=await api('saveForm',{form:{id:'f'+Date.now().toString(36),name:'নতুন ফর্ম',note:'',closedMessage:'',start:0,end:0,published:false}});
+  if(j.ok){FORMS=j.forms;drawForms();drawRows()}else toast(j.error||'Error');
+};
 
 /* ================= PDF downloads (one student / everyone) ================= */
 let libs;
@@ -318,22 +379,47 @@ async function makePdf(pages,filename){
     }
     host.remove();
     pdf.save(filename);
-    toast('PDF downloaded');
-  }catch(e){toast('PDF error: '+(e.message||e),6000)}
+    toast('PDF downloaded');return true;
+  }catch(e){toast('PDF error: '+(e.message||e),6000);return false;}
 }
 const safe=s=>String(s).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'student';
 function dlOne(id){
   const r=ROWS.find(x=>x.id===id);if(!r)return;
   makePdf([singlePage(r)],`Student_${safe(r.name)}.pdf`);
 }
-$('#dlAll').onclick=()=>{
-  if(!ROWS.length){toast('No submissions yet');return}
-  const per=5,total=Math.ceil(ROWS.length/per),pages=[];
-  for(let p=0;p<total;p++){
-    const chunk=ROWS.slice(p*per,p*per+per);
-    pages.push(pageShell(`<div style="font-size:13px;color:#445;margin-bottom:10px">Total registered students: <b>${ROWS.length}</b></div>`+chunk.map((r,k)=>block(r,p*per+k+1)).join(''),p+1,total,'All Students'));
-  }
-  makePdf(pages,`All_Students_${new Date().toISOString().slice(0,10)}.pdf`);
+const GROUPS=['Science','Business Studies','Humanities','General'];
+const grp=r=>{const g=String(r.hscGroup||'').trim();return /^commerce$/i.test(g)?'Business Studies':g};   // old "Commerce" entries count as Business Studies
+function buildPages(sections){
+  const per=5,chunks=[];
+  sections.forEach(sec=>{const n=Math.ceil(sec.rows.length/per);for(let p=0;p<n;p++)chunks.push({sec,p,rows:sec.rows.slice(p*per,p*per+per)})});
+  return chunks.map((c,i)=>pageShell(`<div style="font-size:13px;color:#445;margin-bottom:10px">${esc(c.sec.note)}</div>`+c.rows.map((r,k)=>block(r,c.p*per+k+1)).join(''),i+1,chunks.length,c.sec.title));
+}
+const today=()=>new Date().toISOString().slice(0,10);
+const allPdf=rows=>makePdf(buildPages([{title:'Students',rows,note:`${formName($('#fSel').value)} | Total: ${rows.length}`}]),`Students_${safe($('#fSel').value||'all')}_${today()}.pdf`);
+$('#dlAll').onclick=()=>{const rows=view();rows.length?allPdf(rows):toast('No submissions yet')};
+$('#dlDel').onclick=async()=>{
+  if(!$('#fSel').value||!$('#rSel').value){toast('আগে একটি ফর্ম ও টাইম রেঞ্জ বেছে নিন');return}
+  const rows=view();if(!rows.length){toast('No submissions');return}
+  if(!confirm(rows.length+' জনের তথ্য PDF ডাউনলোড হয়ে মুছে যাবে। চালিয়ে যাবেন?'))return;
+  if(!await allPdf(rows))return;
+  if(!confirm('PDF ফাইলটি ডাউনলোড হয়েছে কিনা দেখুন। এখন ডিলেট করবেন?'))return;
+  const j=await api('deleteMany',{ids:rows.map(r=>r.id)});
+  if(j.ok){await refreshRows();drawRows();updateBadge();toast('Deleted')}else toast(j.error||'Error');
+};
+
+/* ---- HSC group-wise PDF ---- */
+function fillGroupSelect(){
+  const sel=$('#grpSel'),cur=sel.value||'ALL';
+  const cnt=g=>view().filter(r=>grp(r)===g).length;
+  sel.innerHTML=`<option value="ALL">All groups (separate lists)</option>`+GROUPS.map(g=>`<option value="${g}">${g} (${cnt(g)})</option>`).join('');
+  sel.value=cur;
+}
+$('#dlGrp').onclick=()=>{
+  const v=$('#grpSel').value,secs=[];
+  (v==='ALL'?GROUPS:[v]).forEach(g=>{const rows=view().filter(r=>grp(r)===g);if(rows.length)secs.push({title:'HSC - '+g,rows,note:`HSC group: ${g}   |   Students: ${rows.length}`})});
+  if(v==='ALL'){const o=view().filter(r=>!GROUPS.includes(grp(r)));if(o.length)secs.push({title:'HSC - Other',rows:o,note:`HSC group: Other   |   Students: ${o.length}`})}
+  if(!secs.length){toast('No students in this group');return}
+  makePdf(buildPages(secs),`HSC_${v==='ALL'?'All_Groups':safe(v)}_${today()}.pdf`);
 };
 
 /* ================= install app + notifications ================= */
@@ -383,7 +469,7 @@ document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{
 });
 $('#saveCfg').onclick=async()=>{
   const config={};for(const k of ['successTitle','fbName','fbLink'])config[k]=$('#'+k).value;
-  config.topNote=getEd('topNoteEd');config.successMessage=getEd('successMessageEd');
+  config.successMessage=getEd('successMessageEd');
   const j=await api('saveConfig',{config});$('#cmsg').textContent=j.ok?'Saved ✔':(j.error||'Error');
 };
 

@@ -61,7 +61,8 @@ body.done main{margin-top:0;padding-top:64px}
 <main>
   <div id="topNote" class="note" style="display:none"></div>
 
-  <form id="f" class="card" novalidate>
+  <div id="closed" class="card" style="display:none;text-align:center">Loading...</div>
+  <form id="f" class="card" style="display:none" novalidate>
     <h2>Personal Information</h2>
     <label>Student's Name *</label><input name="name" placeholder="Enter full name" required>
     <label>Father's Name *</label><input name="father" placeholder="Father's full name" required>
@@ -80,7 +81,7 @@ body.done main{margin-top:0;padding-top:64px}
 
     <h2>Contact Information</h2>
     <label>Address *</label><textarea name="address" placeholder="Village/Area, Upazila, District" required></textarea>
-    <label>Mobile Number *</label><input name="mobile" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX" required>
+    <label>Mobile Number (WhatsApp) *</label><input name="mobile" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX" required>
 
     <div id="err"></div>
     <button class="submit" id="btn" type="submit">Submit</button>
@@ -103,8 +104,9 @@ body.done main{margin-top:0;padding-top:64px}
 
 <script>
 /* ===== PUT YOUR APPS SCRIPT WEB APP URL HERE ===== */
-const API_URL = "https://script.google.com/macros/s/AKfycbxNUhjVqXwI1qALRQlQpIGRXJW3bw_9aC_EHHLHUO4lXMUnuT0MNEx3MoAH2ajOvE57/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzRqswnnkiTWvwDMPnc9lmiwrwZnV-r9rInqQt0_YuRRaeydEEvDvpqF4OonM_zpvuv/exec";
 
+const FORM = new URLSearchParams(location.search).get('form') || '';
 const $ = s => document.querySelector(s);
 let CONFIG = null;
 
@@ -139,15 +141,28 @@ function cleanHtml(h){
   return doc.body.innerHTML;
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-fetch(API_URL).then(r=>r.json()).then(d=>{
-  CONFIG=d.config;
-  if(CONFIG.topNote){const n=$('#topNote');n.innerHTML=cleanHtml(CONFIG.topNote);n.style.display='block'}
-}).catch(()=>{});
+function closedView(html){
+  $('#f').style.display=$('#topNote').style.display='none';
+  const c=$('#closed');c.innerHTML=html;c.style.display='block';
+}
+function loadForm(){
+  fetch(API_URL+'?form='+encodeURIComponent(FORM)).then(r=>r.json()).then(d=>{
+    CONFIG=d.config;
+    if(store.get()||document.body.classList.contains('done')) return;
+    if(!d.form) return closedView('সঠিক ফর্ম লিংক ব্যবহার করুন।');
+    document.title=d.form.name+' - Authentic Foundation';
+    $('header h1').textContent=d.form.name;
+    if(d.state==='before') return closedView('ফর্মটি এখনো চালু হয়নি। চালু হবে: '+esc(new Date(d.form.start).toLocaleString('en-GB')));
+    if(d.state!=='open') return closedView(cleanHtml(d.form.closedMessage||'রেজিস্ট্রেশনের সময় শেষ।'));
+    $('#closed').style.display='none';$('#f').style.display='block';
+    if(d.form.note){const n=$('#topNote');n.innerHTML=cleanHtml(d.form.note);n.style.display='block'}
+  }).catch(()=>{closedView('সংযোগ সমস্যা। আবার চেষ্টা করা হচ্ছে...');setTimeout(loadForm,4000)});
+}
 
 /* ---- instant submit: success screen shows at once, saving continues in the background ---- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const id=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(16).slice(2));
-const PEND='pendingSub';
+const PEND='pendingSub_'+FORM;
 const store={get(){try{return JSON.parse(localStorage.getItem(PEND))}catch(e){return null}},set(v){try{localStorage.setItem(PEND,JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(PEND)}catch(e){}}};
 
 async function send(data){
@@ -187,13 +202,14 @@ async function flushPending(){
 }
 addEventListener('online',flushPending);
 setInterval(()=>{if(store.get())flushPending()},15000);
-if(store.get()) flushPending();        // a submission that was not saved earlier is finished silently
+if(store.get()){showDone();flushPending();}
+loadForm();
 
 $('#f').addEventListener('submit',e=>{
   e.preventDefault();
   const err=$('#err');err.style.display='none';
   const d=Object.fromEntries(new FormData(e.target));
-  d.id=id;
+  d.id=id;d.formId=FORM;
   const show=m=>{err.textContent=m;err.style.display='block'};
   for(const k of ['name','father','mother','sscInst','sscGroup','sscGpa','hscInst','hscGroup','address','mobile'])
     if(!String(d[k]||'').trim()) return show('Please fill in all required fields.');
@@ -214,7 +230,7 @@ function showDone(){
 }
 let sliderOn=false;
 function render(CONFIG){
-  $('#f').style.display='none';$('#topNote').style.display='none';
+  $('#f').style.display=$('#closed').style.display='none';$('#topNote').style.display='none';
   $('#doneTitle').textContent=CONFIG.successTitle||'Thank you!';
   $('#doneMsg').innerHTML=cleanHtml(CONFIG.successMessage||'');
   document.body.classList.add('done');
