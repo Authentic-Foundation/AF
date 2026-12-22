@@ -100,6 +100,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   <!-- SHOWCASE -->
   <div id="p3" class="pane card">
     <label>Photo</label><input type="file" id="photo" accept="image/*">
+    <label>কোন ফর্মে দেখাবে</label><select id="sForm"></select>
     <label>Name</label><input id="sName">
     <label>Academic qualification</label><input id="sQual" placeholder="e.g. GPA 5.00 in SSC, Dhaka College">
     <label>Text</label><textarea id="sText" rows="2"></textarea>
@@ -223,7 +224,7 @@ async function load(){
   for(const k of ['successTitle','fbName','fbLink','ntfyTopic']) $('#'+k).value=j.config[k]||'';
   setEd('successMessageEd',j.config.successMessage);
   SHOW=j.showcase;
-  $('#sList').innerHTML=SHOW.map((s,i)=>`<div class="row"><div class="flex">${s.photo?`<img class="t" src="${esc(s.photo)}">`:''}<div><b>${esc(s.name)}</b><small>${esc(s.qualification)}</small></div></div><div style="display:flex;gap:6px"><button class="sm" onclick="editS(${i})">Edit</button><button class="del" onclick="delS(SHOW[${i}].id)">Delete</button></div></div>`).join('')||'<small>None yet</small>';
+  $('#sList').innerHTML=SHOW.map((s,i)=>`<div class="row"><div class="flex">${s.photo?`<img class="t" src="${esc(s.photo)}">`:''}<div><b>${esc(s.name)}</b><small>${esc(s.qualification)} • ${esc(formName(s.formId))}</small></div></div><div style="display:flex;gap:6px"><button class="sm" onclick="editS(${i})">Edit</button><button class="del" onclick="delS(SHOW[${i}].id)">Delete</button></div></div>`).join('')||'<small>None yet</small>';
   handleIds(ROWS.map(r=>r.id));
   startPolling();
 }
@@ -274,7 +275,7 @@ function drawRows(){
   const V=view();
   const list=[...V].reverse().filter(r=>!q||(r.name+r.mobile+r.sscInst+r.hscInst).toLowerCase().includes(q));
   $('#count').textContent=`Total: ${V.length}`+(q?` (showing ${list.length})`:'');
-  $('#rows').innerHTML=list.map(r=>`<div class="row"><div><b>${esc(r.name)}</b>${seen.has(r.id)?'':'<span class="tag">NEW</span>'} - ${esc(r.mobile)}<small>Father: ${esc(r.father)} | Mother: ${esc(r.mother)}</small><small>SSC: ${esc(r.sscInst)} (${esc(r.sscGroup)}, GPA ${esc(r.sscGpa)})</small><small>HSC: ${esc(r.hscInst)} (${esc(r.hscGroup)})</small><small>${esc(r.address)}</small><small>${esc(r.time)}</small></div><div class="acts"><button class="sm ok" data-pdf="${esc(r.id)}">PDF</button><button class="del" data-del="${esc(r.id)}">Delete</button></div></div>`).join('')||'<small>No submissions</small>';
+  $('#rows').innerHTML=list.map(r=>`<div class="row"><div><b>${esc(r.name)}</b>${seen.has(r.id)?'':'<span class="tag">NEW</span>'} - ${esc(r.mobile)}${infoOf(r).map(([k,v])=>`<small>${esc(k)}: ${esc(v)}</small>`).join('')}<small>${esc(r.time)}</small></div><div class="acts"><button class="sm ok" data-pdf="${esc(r.id)}">PDF</button><button class="del" data-del="${esc(r.id)}">Delete</button></div></div>`).join('')||'<small>No submissions</small>';
 }
 async function del(id,name){ if(!confirm('Delete '+name+'?'))return; const j=await api('delete',{id}); if(j.ok){await refreshRows();drawRows();updateBadge()} else alert(j.error); }
 async function delS(id){ if(!confirm('Delete this student?'))return; const j=await api('deleteStudent',{id}); if(j.ok)load(); else alert(j.error); }
@@ -287,6 +288,19 @@ $('#rows').onclick=e=>{
 
 /* ================= forms ================= */
 let FORMS=[];
+const infoOf=r=>{try{const a=JSON.parse(r.info);if(a.length)return a}catch(e){}
+  return [["Student's Name",r.name],["Father's Name",r.father],["Mother's Name",r.mother],["SSC Institution",r.sscInst],["SSC Group",r.sscGroup],["SSC GPA",r.sscGpa],["HSC Institution",r.hscInst],["HSC Current Group",r.hscGroup],["Address",r.address],["Mobile Number",r.mobile]]};
+const TYPES={text:'লেখা',textarea:'বড় লেখা',select:'তালিকা',heading:'শিরোনাম'};
+function fieldRow(x){
+  const core=x.key==='name'||x.key==='mobile';
+  return `<div class="card fr" data-key="${esc(x.key)}">
+  <input class="fl" placeholder="ঘরের নাম" value="${esc(x.label)}">
+  <select class="ft"${core?' disabled':''}>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===x.type?' selected':''}>${v}</option>`).join('')}</select>
+  <input class="fo" placeholder="তালিকার অপশন, কমা দিয়ে" value="${esc(x.options)}">
+  <label><input class="fq" type="checkbox" style="width:auto"${x.required?' checked':''}${core?' disabled':''}> আবশ্যক</label>
+  <div class="bar"><button data-a="up" class="grey sm">উপরে</button>${core?'':'<button data-a="drop" class="del">ঘর মুছুন</button>'}</div></div>`;
+}
+const readFields=d=>[...d.querySelectorAll('.fr')].map(e=>({key:e.dataset.key,label:e.querySelector('.fl').value.trim(),type:e.querySelector('.ft').value,options:e.querySelector('.fo').value,required:e.querySelector('.fq').checked})).filter(x=>x.label);
 const formName=id=>(FORMS.find(f=>f.id===id)||{}).name||'All forms';
 const view=()=>ROWS.filter(r=>(!$('#fSel').value||r.formId===$('#fSel').value)&&(!$('#rSel').value||r.range===$('#rSel').value));
 const rangeText=k=>k.split('~').map(t=>new Date(+t).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})).join(' - ');
@@ -300,6 +314,8 @@ $('#fSel').onchange=$('#rSel').onchange=()=>drawRows();
 const local=t=>t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
 const linkOf=id=>new URL('index.html?form='+encodeURIComponent(id),location.href).href;
 function drawForms(){
+  const sf=$('#sForm'),cur=sf.value;
+  sf.innerHTML='<option value="">সব ফর্ম</option>'+FORMS.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');sf.value=cur;
   $('#forms').innerHTML=FORMS.map(f=>`<details class="card" data-id="${esc(f.id)}"><summary><b>${esc(f.name)}</b></summary>
   <label>ফর্মের নাম</label><input class="n" value="${esc(f.name)}">
   <label>ফর্মের উপরের নোট</label><textarea class="o">${esc(f.note)}</textarea>
@@ -308,18 +324,23 @@ function drawForms(){
   <label>সময় শেষ হলে যে লেখা আসবে</label><textarea class="c">${esc(f.closedMessage)}</textarea>
   <label><input class="p" type="checkbox" style="width:auto" ${f.published?'checked':''}> Publish</label>
   <input readonly value="${esc(linkOf(f.id))}">
+  <h4>ফর্মের ঘরগুলো</h4><div class="fields">${f.fields.map(fieldRow).join('')}</div>
+  <button data-a="add" class="grey">+ নতুন ঘর</button>
   <div class="bar"><button data-a="save">Save</button><button data-a="copy" class="grey">লিংক কপি</button><button data-a="rm" class="del">অপশন মুছুন</button></div></details>`).join('');
 }
 $('#forms').onclick=async e=>{
   const a=e.target.dataset.a;if(!a)return;
   const d=e.target.closest('details'),id=d.dataset.id,v=c=>d.querySelector('.'+c).value;
+  if(a==='add'){d.querySelector('.fields').insertAdjacentHTML('beforeend',fieldRow({key:'c'+Date.now().toString(36),label:'',type:'text',options:'',required:false}));return}
+  if(a==='up'){const r=e.target.closest('.fr');if(r.previousElementSibling)r.previousElementSibling.before(r);return}
+  if(a==='drop'){e.target.closest('.fr').remove();return}
   if(a==='copy'){try{await navigator.clipboard.writeText(linkOf(id));toast('কপি হয়েছে')}catch(x){toast('লিংকটি চেপে ধরে কপি করুন')}return}
   let j;
   if(a==='rm'){if(!confirm('এই অপশন মুছবেন?'))return;j=await api('deleteForm',{id})}
   else{
     const start=Date.parse(v('s'))||0,end=Date.parse(v('e'))||0,published=d.querySelector('.p').checked;
     if(published&&!(start&&end>start)){toast('শুরু ও শেষের সময় ঠিকভাবে দিন');return}
-    j=await api('saveForm',{form:{id,name:v('n').trim()||'Form',note:v('o'),closedMessage:v('c'),start,end,published}});
+    j=await api('saveForm',{form:{id,fields:readFields(d),name:v('n').trim()||'Form',note:v('o'),closedMessage:v('c'),start,end,published}});
   }
   if(j.ok){FORMS=j.forms;drawForms();drawRows();toast('Saved')}else toast(j.error||'Error');
 };
@@ -348,18 +369,15 @@ function pageShell(inner,n,total,title){
   <div style="position:absolute;left:40px;right:40px;bottom:18px;font-size:11px;color:#778;display:flex;justify-content:space-between"><span>AUTHENTIC FOUNDATION - Student Registration Portal</span><span>Page ${n} of ${total}</span></div></div>`;
 }
 function block(r,i){
-  return `<div style="border:1px solid #cfd8e6;border-radius:10px;padding:11px 14px;margin-bottom:11px;font-size:13px;line-height:1.5;background:#fafcff">
+  return `<div style="border:1px solid #cfd8e6;border-radius:10px;padding:11px 14px;margin-bottom:11px;font-size:13px;line-height:1.5;background:#fafcff;overflow-wrap:anywhere">
   <div style="display:flex;justify-content:space-between;gap:10px"><b style="font-size:15px;color:#0c1b3d">${i}. ${esc(r.name)}</b><b>${esc(r.mobile)}</b></div>
-  <div>Father: ${esc(r.father)} &nbsp;|&nbsp; Mother: ${esc(r.mother)}</div>
-  <div>SSC: ${esc(r.sscInst)} - ${esc(r.sscGroup)} - GPA ${esc(r.sscGpa)}</div>
-  <div>HSC: ${esc(r.hscInst)} - ${esc(r.hscGroup)}</div>
-  <div style="max-height:40px;overflow:hidden">Address: ${esc(r.address)}</div>
+  <div>${infoOf(r).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' &nbsp;|&nbsp; ')}</div>
   <div style="color:#778;font-size:11px">Registered: ${esc(r.time)}</div></div>`;
 }
 function singlePage(r){
-  const rows=[["Student's Name",r.name],["Father's Name",r.father],["Mother's Name",r.mother],["SSC Institution",r.sscInst],["SSC Group",r.sscGroup],["SSC GPA",r.sscGpa],["HSC Institution",r.hscInst],["HSC Current Group",r.hscGroup],["Address",r.address],["Mobile Number",r.mobile],["Registered on",r.time]];
+  const rows=[...infoOf(r),["Registered on",r.time]];
   return pageShell(`<div style="font-size:18px;font-weight:700;margin-bottom:12px;color:#0c1b3d">Student Information</div>
-  <table style="width:100%;border-collapse:collapse;font-size:15px">${rows.map(([k,v])=>`<tr><td style="width:34%;padding:12px 12px;border:1px solid #cfd8e6;background:#eef3fb;font-weight:600">${k}</td><td style="padding:12px 12px;border:1px solid #cfd8e6">${esc(v)}</td></tr>`).join('')}</table>`,1,1,'Student Info');
+  <table style="width:100%;border-collapse:collapse;font-size:${rows.length>14?12:15}px">${rows.map(([k,v])=>`<tr><td style="width:34%;padding:${rows.length>14?5:12}px 12px;border:1px solid #cfd8e6;background:#eef3fb;font-weight:600">${esc(k)}</td><td style="padding:${rows.length>14?5:12}px 12px;border:1px solid #cfd8e6">${esc(v)}</td></tr>`).join('')}</table>`,1,1,'Student Info');
 }
 const waitImgs=el=>Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r})));
 
@@ -390,7 +408,7 @@ function dlOne(id){
 const GROUPS=['Science','Business Studies','Humanities','General'];
 const grp=r=>{const g=String(r.hscGroup||'').trim();return /^commerce$/i.test(g)?'Business Studies':g};   // old "Commerce" entries count as Business Studies
 function buildPages(sections){
-  const per=5,chunks=[];
+  const per=sections.some(s=>s.rows.some(r=>infoOf(r).length>10))?3:4,chunks=[];
   sections.forEach(sec=>{const n=Math.ceil(sec.rows.length/per);for(let p=0;p<n;p++)chunks.push({sec,p,rows:sec.rows.slice(p*per,p*per+per)})});
   return chunks.map((c,i)=>pageShell(`<div style="font-size:13px;color:#445;margin-bottom:10px">${esc(c.sec.note)}</div>`+c.rows.map((r,k)=>block(r,c.p*per+k+1)).join(''),i+1,chunks.length,c.sec.title));
 }
@@ -483,7 +501,7 @@ function resize(file){return new Promise((res,rej)=>{
 function resetS(){editId=null;['sName','sQual','sText','photo'].forEach(i=>$('#'+i).value='');$('#addS').textContent='Add student';$('#cancelS').style.display='none'}
 function editS(i){
   const s=SHOW[i];editId=s.id;
-  $('#sName').value=s.name;$('#sQual').value=s.qualification;$('#sText').value=s.text;$('#photo').value='';
+  $('#sForm').value=s.formId||'';$('#sName').value=s.name;$('#sQual').value=s.qualification;$('#sText').value=s.text;$('#photo').value='';
   $('#addS').textContent='Save changes';$('#cancelS').style.display='inline-block';
   $('#smsg').textContent='Editing. Leave photo empty to keep the current one.';
   document.querySelectorAll('.tabs [data-t]')[2].click();scrollTo({top:0,behavior:'smooth'});
@@ -493,7 +511,7 @@ $('#addS').onclick=async()=>{
   const name=$('#sName').value.trim();if(!name){$('#smsg').textContent='Name is required';return}
   $('#smsg').textContent='Saving...';
   const f=$('#photo').files[0];
-  const body={name,qualification:$('#sQual').value,text:$('#sText').value,photoBase64:f?await resize(f):''};
+  const body={formId:$('#sForm').value,name,qualification:$('#sQual').value,text:$('#sText').value,photoBase64:f?await resize(f):''};
   const j=editId?await api('editStudent',{...body,id:editId}):await api('addStudent',body);
   if(j.ok){const was=editId;resetS();$('#smsg').textContent=was?'Updated ✔':'Added ✔';load()}else $('#smsg').textContent=j.error||'Error';
 };

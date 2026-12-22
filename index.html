@@ -63,25 +63,7 @@ body.done main{margin-top:0;padding-top:64px}
 
   <div id="closed" class="card" style="display:none;text-align:center">Loading...</div>
   <form id="f" class="card" style="display:none" novalidate>
-    <h2>Personal Information</h2>
-    <label>Student's Name *</label><input name="name" placeholder="Enter full name" required>
-    <label>Father's Name *</label><input name="father" placeholder="Father's full name" required>
-    <label>Mother's Name *</label><input name="mother" placeholder="Mother's full name" required>
-
-    <h2>SSC Information</h2>
-    <label>SSC Institution *</label><input name="sscInst" placeholder="Institution name" required>
-    <label>SSC Group *</label>
-    <select name="sscGroup" required><option value="">Select group</option><option>Science</option><option>Business Studies</option><option>Humanities</option><option>General</option></select>
-    <label>GPA Obtained *</label><input name="sscGpa" inputmode="decimal" placeholder="e.g. 5.00" required>
-
-    <h2>HSC Information</h2>
-    <label>HSC Institution *</label><input name="hscInst" placeholder="Institution name" required>
-    <label>HSC Current Group *</label>
-    <select name="hscGroup" required><option value="">Select group</option><option>Science</option><option>Business Studies</option><option>Humanities</option><option>General</option></select>
-
-    <h2>Contact Information</h2>
-    <label>Address *</label><textarea name="address" placeholder="Village/Area, Upazila, District" required></textarea>
-    <label>Mobile Number (WhatsApp) *</label><input name="mobile" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX" required>
+    <div id="fields"></div>
 
     <div id="err"></div>
     <button class="submit" id="btn" type="submit">Submit</button>
@@ -145,6 +127,17 @@ function closedView(html){
   $('#f').style.display=$('#topNote').style.display='none';
   const c=$('#closed');c.innerHTML=html;c.style.display='block';
 }
+let FIELDS=[];
+function drawFields(){
+  $('#fields').innerHTML=FIELDS.map(x=>{
+    if(x.type==='heading') return `<h2>${esc(x.label)}</h2>`;
+    const req=x.required||x.key==='name'||x.key==='mobile', a=`name="${esc(x.key)}"${req?' required':''}`;
+    const input=x.type==='select'?`<select ${a}><option value="">Select</option>${String(x.options).split(',').map(o=>o.trim()).filter(Boolean).map(o=>`<option>${esc(o)}</option>`).join('')}</select>`
+      :x.type==='textarea'?`<textarea ${a}></textarea>`
+      :`<input ${a}${x.key==='mobile'?' inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX"':''}>`;
+    return `<label>${esc(x.label)}${req?' *':''}</label>${input}`;
+  }).join('');
+}
 function loadForm(){
   fetch(API_URL+'?form='+encodeURIComponent(FORM)).then(r=>r.json()).then(d=>{
     CONFIG=d.config;
@@ -154,6 +147,7 @@ function loadForm(){
     $('header h1').textContent=d.form.name;
     if(d.state==='before') return closedView('ফর্মটি এখনো চালু হয়নি। চালু হবে: '+esc(new Date(d.form.start).toLocaleString('en-GB')));
     if(d.state!=='open') return closedView(cleanHtml(d.form.closedMessage||'রেজিস্ট্রেশনের সময় শেষ।'));
+    FIELDS=d.form.fields;drawFields();
     $('#closed').style.display='none';$('#f').style.display='block';
     if(d.form.note){const n=$('#topNote');n.innerHTML=cleanHtml(d.form.note);n.style.display='block'}
   }).catch(()=>{closedView('সংযোগ সমস্যা। আবার চেষ্টা করা হচ্ছে...');setTimeout(loadForm,4000)});
@@ -211,9 +205,9 @@ $('#f').addEventListener('submit',e=>{
   const d=Object.fromEntries(new FormData(e.target));
   d.id=id;d.formId=FORM;
   const show=m=>{err.textContent=m;err.style.display='block'};
-  for(const k of ['name','father','mother','sscInst','sscGroup','sscGpa','hscInst','hscGroup','address','mobile'])
-    if(!String(d[k]||'').trim()) return show('Please fill in all required fields.');
-  const g=parseFloat(d.sscGpa); if(!(g>=1&&g<=5)) return show('GPA must be between 1.00 and 5.00.');
+  for(const x of FIELDS)
+    if(x.type!=='heading'&&(x.required||x.key==='name'||x.key==='mobile')&&!String(d[x.key]||'').trim()) return show('Please fill in all required fields.');
+  if(d.sscGpa){const g=parseFloat(d.sscGpa); if(!(g>=1&&g<=5)) return show('GPA must be between 1.00 and 5.00.')}
   if(!/^01\d{9}$/.test(d.mobile)) return show('Enter a valid 11-digit mobile number (01XXXXXXXXX).');
   $('#btn').disabled=true;
   store.set(d);                        // safe copy on this phone until the server confirms
